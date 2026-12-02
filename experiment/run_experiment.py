@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
 from openrouter_client import load_models, call_model, extract_content, parse_json_response, is_retryable_error
 from prompt_builder import build_estimation_prompt, build_conversion_prompt
+from model_paths import model_dir_name
 
 ROOT        = Path(__file__).parent.parent
 RESULTS_DIR = Path(__file__).parent / "results"
@@ -42,7 +43,7 @@ def load_randomization() -> dict:
 
 
 def result_path(model_id: str, spec_id: str, treatment: str) -> Path:
-    safe_model = model_id.replace("/", "__")
+    safe_model = model_dir_name(model_id)
     return RESULTS_DIR / safe_model / f"{spec_id}__{treatment}.json"
 
 def load_result(model_id: str, spec_id: str, treatment: str) -> dict | None:

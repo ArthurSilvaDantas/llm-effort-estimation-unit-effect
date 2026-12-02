@@ -30,6 +30,7 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from export_results_xlsx import iter_results, build_pairs_rows
+from model_paths import model_dir_name
 
 
 ROOT        = Path(__file__).resolve().parent.parent
@@ -243,7 +244,7 @@ def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         ax.legend(loc="upper left", frameon=False)
 
         # Nomes das figuras portáveis entre sistemas operacionais.
-        filename = model_id.replace("/", "__").replace(":", "__")
+        filename = model_dir_name(model_id)
         fig.savefig(out_dir / f"{filename}.png", dpi=300)
         fig.savefig(out_dir / f"{filename}.pdf")
 
@@ -288,7 +289,7 @@ def write_distribution_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         ax.grid(True, axis="y", alpha=0.2)
         ax.legend(loc="upper right", frameon=False, fontsize=9)
 
-        filename = model_id.replace("/", "__").replace(":", "__")
+        filename = model_dir_name(model_id)
         fig.savefig(out_dir / f"{filename}.png", dpi=300)
         fig.savefig(out_dir / f"{filename}.pdf")
 

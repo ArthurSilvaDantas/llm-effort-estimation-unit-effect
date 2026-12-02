@@ -33,6 +33,7 @@ from export_results_xlsx import (
     validate_metadata,
 )
 from extract_specifications import DEST_DIR, PROJECT_PREFIX, SOURCE_DIR
+from model_paths import model_dir_name
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -149,13 +150,13 @@ def load_analysis_model_ids() -> list[str]:
 
 def load_analysis_records(model_ids):
     """Filter source records before building any diagnostic or denominator."""
-    model_dirs = {model_id.replace("/", "__") for model_id in model_ids}
+    model_dirs = {model_dir_name(model_id) for model_id in model_ids}
     return [record for record in iter_results() if record["_source_model_dir"] in model_dirs]
 
 
 def index_records(records, model_ids, specs):
     """Assign metadata failures to expected file slots without repairing the JSON."""
-    model_by_dir = {model.replace("/", "__"): model for model in model_ids}
+    model_by_dir = {model_dir_name(model): model for model in model_ids}
     if len(model_by_dir) != len(model_ids):
         raise ValueError("Model IDs do not produce unique directory names.")
     indexed = {}
