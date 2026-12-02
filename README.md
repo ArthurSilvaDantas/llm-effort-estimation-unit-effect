@@ -231,10 +231,10 @@ Contains one row per valid pair, for specification *i* and model *m*:
 
 | Protocol notation | Column | Description |
 |---|---|---|
-| *H*<sub>im</sub> | `Y_WH` | Total estimate in work-hours (*T*<sub>WH</sub>) |
-| *D*<sub>im</sub> | `Y_WD` | Total estimate in workdays (*T*<sub>WD</sub>) |
+| *H*<sub>im</sub> | `H_im` | Total estimate in work-hours (*T*<sub>WH</sub>) |
+| *D*<sub>im</sub> | `D_im` | Total estimate in workdays (*T*<sub>WD</sub>) |
 | *C*<sub>im</sub> | `C_im` | Work-hours per workday reported by the model |
-| *D*<sub>im</sub>*C*<sub>im</sub> | `Y_WDh` | Workdays estimate converted to work-hours |
+| *D*<sub>im</sub>*C*<sub>im</sub> | `DC_im` | Workdays estimate converted to work-hours |
 | *L*<sub>im</sub> | `L_im` | ln(*H*<sub>im</sub>) − ln(*D*<sub>im</sub>*C*<sub>im</sub>); negative means lower in work-hours |
 | — | `wh_valid`, `wd_valid`, `pair_complete` | Validation flags for each run and for the pair |
 

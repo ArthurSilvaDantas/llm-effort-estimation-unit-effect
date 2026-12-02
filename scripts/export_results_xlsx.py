@@ -393,7 +393,7 @@ def build_pairs_rows(records: list[dict]) -> tuple[list, list]:
     Retorna (headers, rows) para a aba Pares.
 
     Cada linha representa um par (WH, WD) para o mesmo (modelo × especificação).
-    Calcula Y_WDh = Y_WD × C_im e L_im = ln(Y_WH) - ln(Y_WDh).
+    Calcula DC_im = D_im × C_im e L_im = ln(H_im) - ln(DC_im).
     """
     # Indexa por (model_id, spec_id, treatment)
     index: dict[tuple, dict] = {}
@@ -417,9 +417,9 @@ def build_pairs_rows(records: list[dict]) -> tuple[list, list]:
     headers = [
         "model_id", "spec_id",
         "wh_valid", "wd_valid",
-        "Y_WH", "Y_WD", "C_im",
-        "Y_WDh",      # Y_WD × C_im  (WD convertido para work-hours)
-        "L_im",       # ln(Y_WH) - ln(Y_WDh)
+        "H_im", "D_im", "C_im",
+        "DC_im",      # D_im × C_im  (WD convertido para work-hours)
+        "L_im",       # ln(H_im) - ln(DC_im)
         "pair_complete",
     ]
     rows = []
@@ -474,10 +474,10 @@ def build_summary_rows(pairs_headers: list, pairs_rows: list) -> tuple[list, lis
         "complete_pairs",
         "wh_valid",
         "wd_valid",
-        "mean_Y_WH",
-        "mean_Y_WD",
+        "mean_H_im",
+        "mean_D_im",
         "mean_C_im",
-        "mean_Y_WDh",
+        "mean_DC_im",
         "mean_L_im",
         "median_L_im",
         "std_L_im",
@@ -518,10 +518,10 @@ def build_summary_rows(pairs_headers: list, pairs_rows: list) -> tuple[list, lis
             sum(1 for r in model_rows if r[idx["wh_valid"]]),
             sum(1 for r in model_rows if r[idx["wd_valid"]]),
 
-            safe_mean([r[idx["Y_WH"]] for r in complete_rows]),
-            safe_mean([r[idx["Y_WD"]] for r in complete_rows]),
+            safe_mean([r[idx["H_im"]] for r in complete_rows]),
+            safe_mean([r[idx["D_im"]] for r in complete_rows]),
             safe_mean([r[idx["C_im"]] for r in complete_rows]),
-            safe_mean([r[idx["Y_WDh"]] for r in complete_rows]),
+            safe_mean([r[idx["DC_im"]] for r in complete_rows]),
             safe_mean([r[idx["L_im"]] for r in complete_rows]),
             safe_median([r[idx["L_im"]] for r in complete_rows]),
             safe_std([r[idx["L_im"]] for r in complete_rows]),
