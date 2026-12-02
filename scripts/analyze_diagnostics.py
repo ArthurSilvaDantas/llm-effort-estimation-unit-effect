@@ -45,10 +45,10 @@ PAIR_CLASSES = ("valid", "invalid", "missing_record", "incomplete")
 FAILURE_CLASSES = ("only_wh_invalid", "only_wd_invalid", "both_invalid")
 EXPECTED_ORDER_BLOCK_SIZE = 44  # Defined in experiment/randomize.py.
 PAIR_METRICS = {
-    "Y_WH": "wh_hours",
-    "Y_WD": "wd_days",
+    "H_im": "wh_hours",
+    "D_im": "wd_days",
     "C_im": "hours_per_day",
-    "Y_WDh": "wdh_hours",
+    "DC_im": "wdh_hours",
     "L_im": "log_ratio",
 }
 REPORTS = {
@@ -308,7 +308,7 @@ def build_diagnostic_pairs(model_ids, specs, records):
         )
         for model_id in model_ids for spec_id in specs for treatment in TREATMENTS
     }
-    # Take effect values, including Y_WDh and L_im, from the canonical pairing.
+    # Take effect values, including DC_im and L_im, from the canonical pairing.
     headers, raw_pairs = build_pairs_rows(records)
     canonical = {}
     for raw_pair in raw_pairs:
@@ -329,7 +329,7 @@ def build_diagnostic_pairs(model_ids, specs, records):
             metrics = {col: original[key] if original else None for key, col in PAIR_METRICS.items()}
             delta, difference = None, None
             if original is not None:
-                wh_hours, wdh_hours = original["Y_WH"], original["Y_WDh"]
+                wh_hours, wdh_hours = original["H_im"], original["DC_im"]
                 if not all(math.isfinite(x) and x > 0 for x in (wh_hours, wdh_hours)):
                     raise ValueError(f"Valid pair with nonfinite or nonpositive effort: {model_id}/{spec_id}")
                 delta = 100 * (wh_hours / wdh_hours - 1)

@@ -14,7 +14,7 @@ Gera em analysis/outputs/:
   - normality.csv : avaliação da normalidade por modelo
   - hypothesis_tests.csv : teste t pareado por modelo
   - effects.csv : tamanho de efeito e diferença percentual por modelo
-  - figures/scatter/ : comparação WH × WDh (PNG e PDF)
+  - figures/scatter/ : comparação H_im × DC_im (PNG e PDF)
   - figures/distribution/ : distribuição de L (PNG e PDF)
   - figures/ratio_by_model.png e .pdf : comparação descritiva de R
 
@@ -92,8 +92,8 @@ def build_hypothesis_summary(pairs: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for model_id, model_pairs in pairs.groupby("model_id", sort=True):
         # As duas colunas mantêm a mesma ordem de especificações.
-        log_wh = np.log(model_pairs["Y_WH"].to_numpy(dtype=float))
-        log_wdh = np.log(model_pairs["Y_WDh"].to_numpy(dtype=float))
+        log_wh = np.log(model_pairs["H_im"].to_numpy(dtype=float))
+        log_wdh = np.log(model_pairs["DC_im"].to_numpy(dtype=float))
         differences = log_wh - log_wdh
         n_pairs = len(differences)
 
@@ -209,11 +209,11 @@ def build_effect_summary(hypotheses: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
-    """Gera a comparação WH × WDh em escala logarítmica, por modelo."""
+    """Gera a comparação H_im × DC_im em escala logarítmica, por modelo."""
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Mesmos limites nos dois eixos e em todos os modelos.
-    values = pairs[["Y_WH", "Y_WDh"]].to_numpy(dtype=float)
+    values = pairs[["H_im", "DC_im"]].to_numpy(dtype=float)
     lower = float(values.min()) / 1.2
     upper = float(values.max()) * 1.2
 
@@ -221,7 +221,7 @@ def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         fig = Figure(figsize=(6.4, 6.4), layout="constrained")
         ax = fig.subplots()
         ax.scatter(
-            model_pairs["Y_WDh"], model_pairs["Y_WH"],
+            model_pairs["DC_im"], model_pairs["H_im"],
             s=30, alpha=0.7, color="#2864A6", edgecolors="none",
         )
         ax.plot(
@@ -235,8 +235,8 @@ def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         ax.set_xlim(lower, upper)
         ax.set_ylim(lower, upper)
         ax.set_aspect("equal", adjustable="box")
-        ax.set_xlabel(r"Dias convertidos para horas ($Y_{WDh}$)")
-        ax.set_ylabel(r"Horas ($Y_{WH}$)")
+        ax.set_xlabel(r"Dias convertidos para horas ($D_{im}C_{im}$)")
+        ax.set_ylabel(r"Horas ($H_{im}$)")
         ax.set_title(f"{model_id}\n{len(model_pairs)} pares válidos", fontsize=11)
         ax.set_axisbelow(True)
         ax.grid(True, which="major", alpha=0.2)
@@ -275,13 +275,13 @@ def write_distribution_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         )
         ax.axvline(
             0, color="#555555", linestyle="--", linewidth=1.2,
-            label="L = 0 (estimativas iguais)",
+            label=r"$L_{im} = 0$ (estimativas iguais)",
         )
 
         # Mesmas escalas em todos os modelos; L já está na escala logarítmica.
         ax.set_xlim(lower - margin, upper + margin)
         ax.set_ylim(0, max_density * 1.2)
-        ax.set_xlabel(r"$L = \ln(Y_{WH}) - \ln(Y_{WDh})$")
+        ax.set_xlabel(r"$L_{im} = \ln(H_{im}) - \ln(D_{im}C_{im})$")
         ax.set_ylabel("Densidade")
         ax.set_title(f"{model_id}\n{len(model_pairs)} pares válidos", fontsize=11)
         ax.set_axisbelow(True)
@@ -317,7 +317,7 @@ def write_ratio_plot(effects: pd.DataFrame, out_dir: Path) -> None:
         label=f"{R_CONFIDENCE_LEVEL:.0%} CI", zorder=3,
     )
     ax.axvline(
-        1, color="#555555", linestyle="--", linewidth=1.2, label="R = 1",
+        1, color="#555555", linestyle="--", linewidth=1.2, label=r"$R_m = 1$",
     )
 
     for position, row in zip(positions, ordered.itertuples(index=False)):
@@ -329,7 +329,7 @@ def write_ratio_plot(effects: pd.DataFrame, out_dir: Path) -> None:
     ax.set_yticks(positions, labels=labels, fontsize=9)
     ax.invert_yaxis()
     ax.set_xlim(0, max(1.0, float(ordered["R_ci_upper"].max())) * 1.15)
-    ax.set_xlabel(r"$R = \exp(\overline{L})$")
+    ax.set_xlabel(r"$R_m = \exp(\bar{L}_m)$")
     ax.set_title("Geometric mean ratio by model", fontsize=12)
     ax.set_axisbelow(True)
     ax.grid(True, axis="x", alpha=0.2)
