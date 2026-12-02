@@ -20,6 +20,8 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from decimal import Decimal, InvalidOperation
 
+from model_paths import model_dir_name
+
 ROOT        = Path(__file__).parent.parent
 RESULTS_DIR = ROOT / "experiment" / "results"
 DEFAULT_OUT = ROOT / "experiment" / "resultados_experimento.xlsx"
@@ -229,7 +231,7 @@ def validate_metadata(data: dict) -> dict:
 
     model_matches = (
         isinstance(model_id, str)
-        and model_id.replace("/", "__") == source_model_dir
+        and model_dir_name(model_id) == source_model_dir
     )
 
     spec_matches = (
