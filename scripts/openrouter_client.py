@@ -28,9 +28,9 @@ def load_execution_config() -> dict:
 
 class UpstreamError(Exception):
     """
-    OpenRouter às vezes responde 200 OK com um corpo {"error": {"message":...,
-    "code": N}} quando o provedor upstream falha (ex.: sobrecarga temporária).
-    response.raise_for_status() não detecta isso, pois o status HTTP é 200.
+    OpenRouter sometimes answers 200 OK with a body {"error": {"message":...,
+    "code": N}} when the upstream provider fails (e.g., temporary overload).
+    response.raise_for_status() does not catch this because the HTTP status is 200.
     """
 
     def __init__(self, message: str, code: int | None):
@@ -39,7 +39,7 @@ class UpstreamError(Exception):
 
 
 def call_model(model_id: str, provider: str, messages: list[dict]) -> dict:
-    """Chama um modelo no OpenRouter e retorna o objeto de resposta completo."""
+    """Call a model on OpenRouter and return the full response object."""
     headers = {
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",
@@ -52,7 +52,7 @@ def call_model(model_id: str, provider: str, messages: list[dict]) -> dict:
         "messages": messages,
         "max_tokens": execution_config["max_tokens"],
         "temperature": TEMPERATURE,
-        "tool_choice": "none",    # sem ferramentas externas
+        "tool_choice": "none",    # no external tools
         "provider": {
             "order": [provider],
             "allow_fallbacks": execution_config["fallbacks"],
@@ -67,10 +67,10 @@ def call_model(model_id: str, provider: str, messages: list[dict]) -> dict:
     response.raise_for_status()
     body = response.json()
 
-    # Erro upstream disfarçado de 200 OK (sem "choices", com "error" no corpo).
+    # Upstream error disguised as 200 OK (no "choices", "error" in the body).
     if "choices" not in body and isinstance(body.get("error"), dict):
         err = body["error"]
-        raise UpstreamError(err.get("message", "erro upstream sem mensagem"), err.get("code"))
+        raise UpstreamError(err.get("message", "upstream error without message"), err.get("code"))
 
     return body
 
@@ -102,25 +102,25 @@ def is_retryable_error(error: Exception) -> bool:
 
 
 def extract_content(response: dict) -> str:
-    """Extrai o texto da resposta, tratando modelos com 'thinking' separado."""
+    """Extract the response text, handling models that return 'thinking' separately."""
     message = response["choices"][0]["message"]
     content = message.get("content")
     if content is not None:
         return content
-    # Modelos com thinking podem retornar content=null e resposta em outro campo
+    # Thinking models may return content=null and put the answer in another field
     for field in ("reasoning_content", "reasoning", "text"):
         alt = message.get(field)
         if alt:
             return alt
-    # Se chegou aqui, loga o response para diagnóstico
+    # Nothing extractable: include the full response for diagnosis
     raise ValueError(
-        f"Resposta sem conteúdo extraível. Campos disponíveis: {list(message.keys())}\n"
-        f"Response completo: {response}"
+        f"Response without extractable content. Available fields: {list(message.keys())}\n"
+        f"Full response: {response}"
     )
 
 
 def parse_json_response(content: str) -> dict:
-    """Extrai JSON da resposta, tolerando markdown code fences."""
+    """Extract JSON from the response, tolerating markdown code fences."""
     content = content.strip()
     if content.startswith("```"):
         lines = content.split("\n")

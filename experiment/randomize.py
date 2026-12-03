@@ -1,14 +1,14 @@
 """
-Gera e persiste a randomização do experimento.
+Generate and persist the experiment's randomization.
 
-Para cada modelo:
-  - 88 especificações divididas em dois blocos de 44
-  - Bloco A: sequência T_WH → T_WD
-  - Bloco B: sequência T_WD → T_WH
-  - Atribuição aleatória e balanceada entre blocos
+For each model:
+  - 88 specifications split into two blocks of 44
+  - Block A: sequence T_WH → T_WD
+  - Block B: sequence T_WD → T_WH
+  - Random, balanced assignment between blocks
 
-O resultado é salvo em experiment/randomization.json e deve ser
-preservado no pacote de replicação antes do início da coleta.
+The result is saved to experiment/randomization.json and must be
+preserved in the replication package before data collection starts.
 """
 
 import json
@@ -36,7 +36,7 @@ def generate_randomization(seed: int = 42) -> dict:
     models = load_models()
 
     if len(spec_ids) != 88:
-        print(f"Aviso: esperado 88 especificações, encontrado {len(spec_ids)}")
+        print(f"Warning: expected 88 specifications, found {len(spec_ids)}")
 
     randomization = {"seed": seed, "models": {}}
 
@@ -59,13 +59,13 @@ def generate_randomization(seed: int = 42) -> dict:
 def main():
     out_path = Path(__file__).parent / "randomization.json"
     if out_path.exists():
-        print("randomization.json já existe. Delete manualmente para regenerar.")
+        print("randomization.json already exists. Delete it manually to regenerate.")
         return
 
     rand = generate_randomization()
     with open(out_path, "w") as f:
         json.dump(rand, f, indent=2)
-    print(f"Randomização gerada com seed={rand['seed']} → {out_path}")
+    print(f"Randomization generated with seed={rand['seed']} → {out_path}")
 
 
 if __name__ == "__main__":

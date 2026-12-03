@@ -1,15 +1,15 @@
 """
-Exportação dos resultados do experimento para XLSX (scripts/export_results_xlsx.py)
+Export the experiment results to XLSX (scripts/export_results_xlsx.py)
 
-Lê todos os JSONs de experiment/results/ e gera um arquivo XLSX com 4 abas:
-  - Resultados  : uma linha por (modelo × especificação × tratamento)
-  - Atividades  : uma linha por atividade individual estimada
-  - Pares       : uma linha por par (WH, WD) com métricas derivadas (L_im etc.)
-  - Sumário     : contagens e métricas agregadas por modelo
+Reads every JSON in experiment/results/ and writes an XLSX file with 4 sheets:
+  - Runs        : one row per (model × specification × treatment)
+  - Activities  : one row per individually estimated activity
+  - Pairs       : one row per (WH, WD) pair with derived measures (L_im etc.)
+  - Summary     : counts and aggregated measures per model
 
-Uso:
+Usage:
     python scripts/export_results_xlsx.py
-    python scripts/export_results_xlsx.py --out analysis/resultados.xlsx
+    python scripts/export_results_xlsx.py --out analysis/results.xlsx
 """
 
 import sys
@@ -24,7 +24,7 @@ from model_paths import model_dir_name
 
 ROOT        = Path(__file__).parent.parent
 RESULTS_DIR = ROOT / "experiment" / "results"
-DEFAULT_OUT = ROOT / "experiment" / "resultados_experimento.xlsx"
+DEFAULT_OUT = ROOT / "experiment" / "experiment_results.xlsx"
 ESTIMATION_SCHEMA_PATH = ROOT / "prompts" / "estimation_schema.json"
 CONVERSION_SCHEMA_PATH = ROOT / "prompts" / "conversion_schema.json"
 
@@ -45,7 +45,7 @@ CONVERSION_VALIDATOR = Draft202012Validator(CONVERSION_SCHEMA)
 
 
 # ---------------------------------------------------------------------------
-# Leitura e validação
+# Reading and validation
 # --
 
 def to_decimal(value) -> Decimal | None:
@@ -168,7 +168,7 @@ def validate_conversion(data: dict) -> dict:
 #-------------------------------------------------------------------------
 
 def iter_results():
-    """Itera sobre todos os arquivos JSON em experiment/results/."""
+    """Iterate over every JSON file in experiment/results/."""
     for model_dir in sorted(RESULTS_DIR.iterdir()):
         if not model_dir.is_dir():
             continue
@@ -285,11 +285,11 @@ def get_conversion_factor(data: dict):
 
 
 # ---------------------------------------------------------------------------
-# Construção das linhas por aba
+# Row construction per sheet
 # ---------------------------------------------------------------------------
 
 def build_results_rows(records: list[dict]) -> tuple[list, list]:
-    """Retorna (headers, rows) para a aba Resultados."""
+    """Return (headers, rows) for the Runs sheet."""
     headers = [
         "model_id", "model_used", "spec_id", "treatment",
         "metadata_model_matches",
@@ -367,7 +367,7 @@ def build_results_rows(records: list[dict]) -> tuple[list, list]:
 
 
 def build_activities_rows(records: list[dict]) -> tuple[list, list]:
-    """Retorna (headers, rows) para a aba Atividades."""
+    """Return (headers, rows) for the Activities sheet."""
     headers = [
         "model_id", "spec_id", "treatment",
         "activity_id", "activity_name", "activity_description",
@@ -392,18 +392,18 @@ def build_activities_rows(records: list[dict]) -> tuple[list, list]:
 
 def build_pairs_rows(records: list[dict]) -> tuple[list, list]:
     """
-    Retorna (headers, rows) para a aba Pares.
+    Return (headers, rows) for the Pairs sheet.
 
-    Cada linha representa um par (WH, WD) para o mesmo (modelo × especificação).
-    Calcula DC_im = D_im × C_im e L_im = ln(H_im) - ln(DC_im).
+    Each row is a (WH, WD) pair for the same (model × specification).
+    Computes DC_im = D_im × C_im and L_im = ln(H_im) - ln(DC_im).
     """
-    # Indexa por (model_id, spec_id, treatment)
+    # Index by (model_id, spec_id, treatment)
     index: dict[tuple, dict] = {}
     for r in records:
         key = (r.get("model_id", ""), r.get("spec_id", ""), r.get("treatment", ""))
         index[key] = r
 
-    # Coleta pares
+    # Collect pairs
     seen_pairs: set[tuple] = set()
     pairs = []
     for (model_id, spec_id, treatment), r in index.items():
@@ -420,7 +420,7 @@ def build_pairs_rows(records: list[dict]) -> tuple[list, list]:
         "model_id", "spec_id",
         "wh_valid", "wd_valid",
         "H_im", "D_im", "C_im",
-        "DC_im",      # D_im × C_im  (WD convertido para work-hours)
+        "DC_im",      # D_im × C_im  (WD converted to work-hours)
         "L_im",       # ln(H_im) - ln(DC_im)
         "pair_complete",
     ]
@@ -462,7 +462,7 @@ def build_pairs_rows(records: list[dict]) -> tuple[list, list]:
 
 
 def build_summary_rows(pairs_headers: list, pairs_rows: list) -> tuple[list, list]:
-    """Retorna (headers, rows) para a aba Sumário, agrupado por modelo."""
+    """Return (headers, rows) for the Summary sheet, grouped by model."""
     idx = {h: i for i, h in enumerate(pairs_headers)}
 
     from collections import defaultdict
@@ -533,7 +533,7 @@ def build_summary_rows(pairs_headers: list, pairs_rows: list) -> tuple[list, lis
 
 
 # ---------------------------------------------------------------------------
-# Escrita XLSX
+# XLSX writing
 # ---------------------------------------------------------------------------
 
 def write_xlsx(out_path: Path):
@@ -542,15 +542,15 @@ def write_xlsx(out_path: Path):
         from openpyxl.styles import Font, PatternFill, Alignment
         from openpyxl.utils import get_column_letter
     except ImportError:
-        print("openpyxl não encontrado. Instale com: pip install openpyxl")
+        print("openpyxl not found. Install it with: pip install openpyxl")
         sys.exit(1)
 
     records = list(iter_results())
     if not records:
-        print(f"Nenhum resultado encontrado em {RESULTS_DIR}")
+        print(f"No results found in {RESULTS_DIR}")
         sys.exit(0)
 
-    print(f"{len(records)} registros encontrados.")
+    print(f"{len(records)} records found.")
 
     res_headers,  res_rows  = build_results_rows(records)
     act_headers,  act_rows  = build_activities_rows(records)
@@ -558,7 +558,7 @@ def write_xlsx(out_path: Path):
     sum_headers,  sum_rows  = build_summary_rows(pair_headers, pair_rows)
 
     wb = Workbook()
-    wb.remove(wb.active)  # remove aba padrão vazia
+    wb.remove(wb.active)  # remove the empty default sheet
 
     HEADER_FILL = PatternFill("solid", fgColor="2E4057")
     HEADER_FONT = Font(color="FFFFFF", bold=True)
@@ -567,25 +567,25 @@ def write_xlsx(out_path: Path):
     def write_sheet(title: str, headers: list, rows: list):
         ws = wb.create_sheet(title=title)
 
-        # Cabeçalho
+        # Header
         for col, h in enumerate(headers, start=1):
             cell = ws.cell(row=1, column=col, value=h)
             cell.fill = HEADER_FILL
             cell.font = HEADER_FONT
             cell.alignment = Alignment(horizontal="center", wrap_text=True)
 
-        # Dados
+        # Data
         for row_i, row in enumerate(rows, start=2):
             fill = ALT_FILL if row_i % 2 == 0 else None
             for col, val in enumerate(row, start=1):
                 cell = ws.cell(row=row_i, column=col, value=val)
                 if fill:
                     cell.fill = fill
-                # Textos longos: wrap
+                # Long text: wrap
                 if isinstance(val, str) and len(val) > 80:
                     cell.alignment = Alignment(wrap_text=True, vertical="top")
 
-        # Largura automática
+        # Automatic width
         for col in range(1, len(headers) + 1):
             letter = get_column_letter(col)
             max_len = len(str(headers[col - 1]))
@@ -597,14 +597,14 @@ def write_xlsx(out_path: Path):
         ws.freeze_panes = "A2"
         return ws
 
-    write_sheet("Resultados",  res_headers,  res_rows)
-    write_sheet("Atividades",  act_headers,  act_rows)
-    write_sheet("Pares",       pair_headers, pair_rows)
-    write_sheet("Sumário",     sum_headers,  sum_rows)
+    write_sheet("Runs",        res_headers,  res_rows)
+    write_sheet("Activities",  act_headers,  act_rows)
+    write_sheet("Pairs",       pair_headers, pair_rows)
+    write_sheet("Summary",     sum_headers,  sum_rows)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)
-    print(f"XLSX salvo em: {out_path}")
+    print(f"XLSX saved to: {out_path}")
 
 
 # ---------------------------------------------------------------------------
@@ -612,10 +612,10 @@ def write_xlsx(out_path: Path):
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Exporta resultados do experimento para XLSX")
+    parser = argparse.ArgumentParser(description="Export the experiment results to XLSX")
     parser.add_argument(
         "--out", type=Path, default=DEFAULT_OUT,
-        help=f"Caminho de saída (padrão: {DEFAULT_OUT.relative_to(ROOT)})"
+        help=f"Output path (default: {DEFAULT_OUT.relative_to(ROOT)})"
     )
     args = parser.parse_args()
     write_xlsx(args.out)

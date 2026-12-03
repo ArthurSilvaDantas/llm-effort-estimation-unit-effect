@@ -1,21 +1,21 @@
 """
-Estudo Piloto
+Pilot Study
 
-Executa com o modelo mais utilizado do ranking (posição 1 na models.yaml).
-Usa 3 especificações — uma de cada projeto de origem do corpus:
+Runs with the most-used model in the ranking (first entry in models.yaml).
+Uses 3 specifications, one from each source project in the corpus:
   - Spring XD
   - Hyperledger Fabric
   - Mule
 
-Objetivos:
-  - Verificar conformidade com os schemas JSON
-  - Checar ocorrência de recusas ou respostas fora do escopo
-  - Avaliar plausibilidade dos valores retornados
-  - Validar adequação dos instrumentos de registro
+Goals:
+  - Check conformance with the JSON schemas
+  - Check for refusals or off-topic responses
+  - Assess the plausibility of the returned values
+  - Validate the recording instruments
 
-Os dados do piloto NÃO entram na análise principal.
-As 3 especificações PODERÃO integrar o experimento principal,
-mas serão submetidas a novas execuções após o congelamento dos instrumentos.
+Pilot data is NOT included in the main analysis.
+The 3 specifications MAY be part of the main experiment,
+but they are run again after the instruments are frozen.
 """
 
 import sys
@@ -31,8 +31,7 @@ from prompt_builder import build_estimation_prompt, build_conversion_prompt
 RESULTS_DIR = Path(__file__).parent / "results"
 RESULTS_DIR.mkdir(exist_ok=True)
 
-# IDs das 3 especificações piloto (uma por projeto de origem)
-# Preencha após organizar o dataset
+# IDs of the 3 pilot specifications (one per source project)
 PILOT_SPEC_IDS = [
     "spring-xd-001",       # Spring XD
     "hyperledger-001",     # Hyperledger Fabric
@@ -65,7 +64,7 @@ def run_single(model_id: str, provider: str, spec_id: str, treatment: str) -> di
         "usage": raw_estimation.get("usage"),
     }
 
-    # Para T_WD: obter fator de conversão C_im na mesma sessão
+    # For T_WD: obtain the conversion factor C_im in the same session
     if treatment == "WD":
         messages.append({"role": "assistant", "content": estimation_content})
         messages.append({"role": "user", "content": build_conversion_prompt()})
@@ -83,14 +82,14 @@ def run_single(model_id: str, provider: str, spec_id: str, treatment: str) -> di
 def main():
     models = load_models()
     if not models:
-        print("Nenhum modelo configurado em config/models.yaml")
+        print("No models configured in config/models.yaml")
         return
 
-    # Piloto usa apenas o modelo #1 do ranking
+    # The pilot uses only the first model in the ranking
     pilot_model = models[0]
     model_id = pilot_model["id"]
     provider = pilot_model["provider"]
-    print(f"Modelo piloto: {pilot_model['name']} ({model_id})")
+    print(f"Pilot model: {pilot_model['name']} ({model_id})")
 
     all_results = []
     for spec_id in PILOT_SPEC_IDS:
@@ -101,12 +100,12 @@ def main():
                 all_results.append(result)
                 print("OK")
             except Exception as e:
-                print(f"ERRO: {e}")
+                print(f"ERROR: {e}")
 
     output_path = RESULTS_DIR / "pilot_results.json"
     with open(output_path, "w") as f:
         json.dump(all_results, f, indent=2, ensure_ascii=False)
-    print(f"\nResultados salvos em {output_path}")
+    print(f"\nResults saved to {output_path}")
 
 
 if __name__ == "__main__":

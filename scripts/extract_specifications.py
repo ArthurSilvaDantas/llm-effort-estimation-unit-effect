@@ -1,16 +1,16 @@
 """
-Extrai as 88 especificações dos arquivos brutos e salva em data/specifications/
+Extract the 88 specifications from the raw files and save them to data/specifications/
 
-Fonte:  data/raw/calikli_alhamed_2025_batches/
-Saída:  data/specifications/<id>.txt
+Source: data/raw/calikli_alhamed_2025_batches/
+Output: data/specifications/<id>.txt
 
-Cada arquivo bruto contém o prompt completo do estudo original (Çalikli & Alhamed, 2025),
-que inclui a descrição do projeto + 8 user stories. Este script extrai apenas
-essa parte, descartando as instruções experimentais do estudo original.
+Each raw file contains the full prompt of the original study (Çalıklı & Alhamed, 2025),
+which includes the project description + 8 user stories. This script extracts only
+that part, discarding the original study's experimental instructions.
 
-Uso:
-    python scripts/extract_specifications.py           # extrai tudo
-    python scripts/extract_specifications.py --force   # re-extrai mesmo se já existir
+Usage:
+    python scripts/extract_specifications.py           # extract everything
+    python scripts/extract_specifications.py --force   # re-extract even if files exist
 """
 
 import re
@@ -31,8 +31,8 @@ PROJECT_PREFIX = {
 
 def extract_spec_text(content: str) -> str | None:
     """
-    Extrai descrição do projeto + user stories do arquivo de batch.
-    O conteúdo útil está após 'Requirements of the application ... are as follows:'.
+    Extract the project description + user stories from a batch file.
+    The relevant content follows 'Requirements of the application ... are as follows:'.
     """
     match = re.search(
         r"'role': 'user', 'content': '(.*?)'\}]",
@@ -63,39 +63,39 @@ def extract_spec_text(content: str) -> str | None:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Extrai especificações dos arquivos brutos para data/specifications/"
+        description="Extract specifications from the raw files into data/specifications/"
     )
     parser.add_argument(
         "--force", action="store_true",
-        help="Re-extrai mesmo se o arquivo de destino já existir"
+        help="Re-extract even if the destination file already exists"
     )
     args = parser.parse_args()
 
     if not SOURCE_DIR.exists():
-        print(f"Diretório fonte não encontrado: {SOURCE_DIR}")
-        print("Certifique-se de que data/raw/calikli_alhamed_2025_batches/ existe.")
+        print(f"Source directory not found: {SOURCE_DIR}")
+        print("Make sure data/raw/calikli_alhamed_2025_batches/ exists.")
         sys.exit(1)
 
     DEST_DIR.mkdir(parents=True, exist_ok=True)
 
     batch_files = sorted(SOURCE_DIR.glob("*.txt"))
-    print(f"{len(batch_files)} arquivos brutos encontrados em {SOURCE_DIR.name}/")
+    print(f"{len(batch_files)} raw files found in {SOURCE_DIR.name}/")
 
     saved = skipped = errors = 0
 
     for batch_file in batch_files:
-        stem = batch_file.stem  # ex: "Spring XD_batch_3"
+        stem = batch_file.stem  # e.g., "Spring XD_batch_3"
 
         project = next(
             (p for p in PROJECT_PREFIX if stem.startswith(p)), None
         )
         if not project:
-            print(f"  SKIP (projeto desconhecido): {stem}")
+            print(f"  SKIP (unknown project): {stem}")
             continue
 
         num_match = re.search(r"_batch_(\d+)$", stem)
         if not num_match:
-            print(f"  SKIP (sem número de batch): {stem}")
+            print(f"  SKIP (no batch number): {stem}")
             continue
 
         batch_num = int(num_match.group(1))
@@ -110,7 +110,7 @@ def main():
         spec_text = extract_spec_text(content)
 
         if not spec_text:
-            print(f"  ERR (extração falhou): {stem}")
+            print(f"  ERR (extraction failed): {stem}")
             errors += 1
             continue
 
@@ -119,8 +119,8 @@ def main():
         print(f"  OK  {spec_id}")
 
     print()
-    print(f"Resultado: {saved} extraídas, {skipped} já existiam, {errors} erros")
-    print(f"Especificações em: {DEST_DIR}")
+    print(f"Result: {saved} extracted, {skipped} already existed, {errors} errors")
+    print(f"Specifications in: {DEST_DIR}")
 
 
 if __name__ == "__main__":

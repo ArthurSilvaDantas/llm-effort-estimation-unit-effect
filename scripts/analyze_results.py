@@ -1,24 +1,22 @@
 """
-Análise estatística dos resultados (scripts/analyze_results.py)
+Statistical analysis of the results (scripts/analyze_results.py)
 
-Lê os JSONs de experiment/results/ e reutiliza a validação e o pareamento
-de export_results_xlsx.py. Seleciona os pares válidos dos modelos incluídos
-e aplica Shapiro-Wilk e o teste t pareado unilateral à esquerda por modelo.
-Calcula também Cohen's d_z, R e a diferença percentual.
+Reads the JSON records in experiment/results/ and reuses the validation and
+pairing logic from export_results_xlsx.py. Selects the valid pairs of every
+model with results and applies Shapiro-Wilk and the one-tailed (left) paired
+t-test per model. Also computes Cohen's d_z, R and the percentage difference,
+with pointwise two-sided 95% confidence intervals for R.
 
-Adds pointwise two-sided 95% confidence intervals for R by model.
-See analysis/README_confidence_intervals.md for the method and scope.
+Writes to analysis/outputs/:
+  - valid_pairs.csv : valid pairs of every model with results
+  - normality.csv : normality assessment per model
+  - hypothesis_tests.csv : paired t-test per model
+  - effects.csv : effect size and percentage difference per model
+  - figures/scatter/ : H_im × DC_im comparison (PNG and PDF)
+  - figures/distribution/ : distribution of L_im (PNG and PDF)
+  - figures/ratio_by_model.png and .pdf : descriptive comparison of R
 
-Gera em analysis/outputs/:
-  - valid_pairs.csv : pares válidos dos modelos incluídos
-  - normality.csv : avaliação da normalidade por modelo
-  - hypothesis_tests.csv : teste t pareado por modelo
-  - effects.csv : tamanho de efeito e diferença percentual por modelo
-  - figures/scatter/ : comparação H_im × DC_im (PNG e PDF)
-  - figures/distribution/ : distribuição de L (PNG e PDF)
-  - figures/ratio_by_model.png e .pdf : comparação descritiva de R
-
-Uso:
+Usage:
     python scripts/analyze_results.py
 """
 
@@ -40,7 +38,7 @@ ALPHA = 0.05
 R_CONFIDENCE_LEVEL = 0.95
 
 # ---------------------------------------------------------------------------
-# Leitura e seleção dos pares
+# Reading and selecting pairs
 # ---------------------------------------------------------------------------
 
 def load_valid_pairs() -> pd.DataFrame:
@@ -53,21 +51,21 @@ def load_valid_pairs() -> pd.DataFrame:
     return pairs.loc[valid].copy()
 
 # ---------------------------------------------------------------------------
-# Avaliação da normalidade
+# Normality assessment
 # ---------------------------------------------------------------------------
 
 def build_normality_summary(pairs: pd.DataFrame) -> pd.DataFrame:
-    """Aplica Shapiro-Wilk às diferenças intrapar, separadamente por modelo."""
+    """Apply Shapiro-Wilk to the within-pair differences, separately per model."""
     rows = []
     for model_id, model_pairs in pairs.groupby("model_id", sort=True):
         differences = model_pairs["L_im"].to_numpy(dtype=float)
 
         if len(differences) < 3:
-            raise ValueError(f"{model_id}: Shapiro-Wilk exige pelo menos 3 pares.")
+            raise ValueError(f"{model_id}: Shapiro-Wilk requires at least 3 pairs.")
         if model_pairs["L_im"].nunique() < 2:
-            raise ValueError(f"{model_id}: L_im constante; normalidade não avaliável.")
+            raise ValueError(f"{model_id}: constant L_im; normality cannot be assessed.")
 
-        # L_im já é a diferença entre os logaritmos das estimativas.
+        # L_im is already the difference between the log estimates.
         result = stats.shapiro(differences, nan_policy="raise")
         rows.append({
             "model_id": model_id,
@@ -80,28 +78,28 @@ def build_normality_summary(pairs: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 # ---------------------------------------------------------------------------
-# Teste das hipóteses
+# Hypothesis testing
 # ---------------------------------------------------------------------------
 
 def build_hypothesis_summary(pairs: pd.DataFrame) -> pd.DataFrame:
-    """Aplica o teste t pareado unilateral à esquerda aos logaritmos."""
+    """Apply the one-tailed (left) paired t-test to the log estimates."""
     rows = []
     for model_id, model_pairs in pairs.groupby("model_id", sort=True):
-        # As duas colunas mantêm a mesma ordem de especificações.
+        # Both columns keep the same specification order.
         log_wh = np.log(model_pairs["H_im"].to_numpy(dtype=float))
         log_wdh = np.log(model_pairs["DC_im"].to_numpy(dtype=float))
         differences = log_wh - log_wdh
         n_pairs = len(differences)
 
         if n_pairs < 2:
-            raise ValueError(f"{model_id}: teste t exige pelo menos 2 pares.")
+            raise ValueError(f"{model_id}: the t-test requires at least 2 pairs.")
 
         mean_l = float(np.mean(differences))
         sd_l = float(np.std(differences, ddof=1))
         if sd_l == 0:
-            raise ValueError(f"{model_id}: diferenças sem variabilidade.")
+            raise ValueError(f"{model_id}: differences have no variability.")
 
-        # H0: média de L >= 0; H1: média de L < 0.
+        # H0: mean of L >= 0; H1: mean of L < 0.
         result = stats.ttest_rel(
             log_wh, log_wdh, alternative="less", nan_policy="raise"
         )
@@ -119,19 +117,19 @@ def build_hypothesis_summary(pairs: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 # ---------------------------------------------------------------------------
-# Tamanho de efeito e diferença percentual
+# Effect size and percentage difference
 # ---------------------------------------------------------------------------
 
 def classify_effect_size(dz: float) -> str:
-    """Classifica |d_z| usando as referências de Cohen previstas no protocolo."""
+    """Classify |d_z| using the Cohen reference points set in the protocol."""
     magnitude = abs(dz)
     if magnitude < 0.2:
-        return "abaixo de 0,2"
+        return "below 0.2"
     if magnitude < 0.5:
-        return "pequeno"
+        return "small"
     if magnitude < 0.8:
-        return "médio"
-    return "grande"
+        return "medium"
+    return "large"
 
 
 # region Confidence intervals for the geometric mean ratio
@@ -174,15 +172,15 @@ def build_effect_summary(hypotheses: pd.DataFrame) -> pd.DataFrame:
         ratio = float(np.exp(row.mean_L))
         lower, upper = ratio_confidence_interval(row.mean_L, row.sd_L, row.n_pairs)
 
-        # R é o antilogaritmo da média de L, conforme o protocolo.
+        # R is the antilog of the mean of L, as defined in the protocol.
         if ratio < 1:
-            direction = "menores"
+            direction = "lower"
             percent_difference = (1 - ratio) * 100
         elif ratio > 1:
-            direction = "maiores"
+            direction = "higher"
             percent_difference = (ratio - 1) * 100
         else:
-            direction = "sem diferença"
+            direction = "no difference"
             percent_difference = 0.0
 
         rows.append({
@@ -201,14 +199,14 @@ def build_effect_summary(hypotheses: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 # ---------------------------------------------------------------------------
-# Visualizações
+# Figures
 # ---------------------------------------------------------------------------
 
 def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
-    """Gera a comparação H_im × DC_im em escala logarítmica, por modelo."""
+    """Plot H_im × DC_im on logarithmic scales, per model."""
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Mesmos limites nos dois eixos e em todos os modelos.
+    # Same limits on both axes and across all models.
     values = pairs[["H_im", "DC_im"]].to_numpy(dtype=float)
     lower = float(values.min()) / 1.2
     upper = float(values.max()) * 1.2
@@ -223,7 +221,7 @@ def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         ax.plot(
             [lower, upper], [lower, upper],
             color="#555555", linestyle="--", linewidth=1.2,
-            label="Estimativas iguais",
+            label="Equal estimates",
         )
 
         ax.set_xscale("log")
@@ -231,14 +229,14 @@ def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         ax.set_xlim(lower, upper)
         ax.set_ylim(lower, upper)
         ax.set_aspect("equal", adjustable="box")
-        ax.set_xlabel(r"Dias convertidos para horas ($D_{im}C_{im}$)")
-        ax.set_ylabel(r"Horas ($H_{im}$)")
-        ax.set_title(f"{model_id}\n{len(model_pairs)} pares válidos", fontsize=11)
+        ax.set_xlabel(r"Workdays converted to work-hours ($D_{im}C_{im}$)")
+        ax.set_ylabel(r"Work-hours ($H_{im}$)")
+        ax.set_title(f"{model_id}\n{len(model_pairs)} valid pairs", fontsize=11)
         ax.set_axisbelow(True)
         ax.grid(True, which="major", alpha=0.2)
         ax.legend(loc="upper left", frameon=False)
 
-        # Nomes das figuras portáveis entre sistemas operacionais.
+        # Figure file names that are portable across operating systems.
         filename = model_dir_name(model_id)
         fig.savefig(out_dir / f"{filename}.png", dpi=300)
         fig.savefig(out_dir / f"{filename}.pdf")
@@ -246,10 +244,10 @@ def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
 
 
 def write_distribution_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
-    """Gera histogramas de L por modelo, com zero como referência."""
+    """Plot histograms of L_im per model, with zero as the reference."""
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Intervalos comuns pela regra de Freedman-Diaconis.
+    # Shared bins from the Freedman-Diaconis rule.
     values = pairs["L_im"].to_numpy(dtype=float)
     bin_edges = np.histogram_bin_edges(values, bins="fd")
     lower = min(float(bin_edges[0]), 0.0)
@@ -271,15 +269,15 @@ def write_distribution_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         )
         ax.axvline(
             0, color="#555555", linestyle="--", linewidth=1.2,
-            label=r"$L_{im} = 0$ (estimativas iguais)",
+            label=r"$L_{im} = 0$ (equal estimates)",
         )
 
-        # Mesmas escalas em todos os modelos; L já está na escala logarítmica.
+        # Same scales across all models; L_im is already on the log scale.
         ax.set_xlim(lower - margin, upper + margin)
         ax.set_ylim(0, max_density * 1.2)
         ax.set_xlabel(r"$L_{im} = \ln(H_{im}) - \ln(D_{im}C_{im})$")
-        ax.set_ylabel("Densidade")
-        ax.set_title(f"{model_id}\n{len(model_pairs)} pares válidos", fontsize=11)
+        ax.set_ylabel("Density")
+        ax.set_title(f"{model_id}\n{len(model_pairs)} valid pairs", fontsize=11)
         ax.set_axisbelow(True)
         ax.grid(True, axis="y", alpha=0.2)
         ax.legend(loc="upper right", frameon=False, fontsize=9)
@@ -335,17 +333,17 @@ def write_ratio_plot(effects: pd.DataFrame, out_dir: Path) -> None:
     fig.savefig(out_dir / "ratio_by_model.pdf")
 
 # ---------------------------------------------------------------------------
-# Escrita CSV
+# CSV writing
 # ---------------------------------------------------------------------------
 
 def write_valid_pairs(pairs: pd.DataFrame, out_path: Path) -> None:
-    """Salva os pares selecionados em CSV, sem arredondamento explícito."""
+    """Save the selected pairs to CSV, without explicit rounding."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     pairs.to_csv(out_path, index=False)
 
 
 # ---------------------------------------------------------------------------
-# Execução
+# Entry point
 # ---------------------------------------------------------------------------
 
 def main() -> None:
@@ -367,18 +365,18 @@ def main() -> None:
     effects.to_csv(effects_path, index=False)
 
     write_scatter_plots(pairs, FIGURES_DIR / "scatter")
-    print(f"Gráficos salvos em: {FIGURES_DIR / 'scatter'}")
+    print(f"Scatter plots saved to: {FIGURES_DIR / 'scatter'}")
     write_distribution_plots(pairs, FIGURES_DIR / "distribution")
-    print(f"Distribuições salvas em: {FIGURES_DIR / 'distribution'}")
+    print(f"Distributions saved to: {FIGURES_DIR / 'distribution'}")
     write_ratio_plot(effects, FIGURES_DIR)
-    print(f"Comparação de R salva em: {FIGURES_DIR / 'ratio_by_model.png'}")
+    print(f"R comparison saved to: {FIGURES_DIR / 'ratio_by_model.png'}")
 
     print(effects.to_string(index=False, float_format=lambda value: f"{value:.6g}"))
-    print(f"\nTotal: {len(pairs)} pares válidos.")
-    print(f"CSV salvo em: {out_path}")
-    print(f"Normalidade salva em: {normality_path}")
-    print(f"Teste t salvo em: {hypotheses_path}")
-    print(f"Efeitos salvos em: {effects_path}")
+    print(f"\nTotal: {len(pairs)} valid pairs.")
+    print(f"CSV saved to: {out_path}")
+    print(f"Normality saved to: {normality_path}")
+    print(f"t-test saved to: {hypotheses_path}")
+    print(f"Effects saved to: {effects_path}")
 
 
 if __name__ == "__main__":
