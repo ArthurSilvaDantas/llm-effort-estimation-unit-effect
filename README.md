@@ -89,12 +89,8 @@ and no external tools or provider fallbacks. Full details are in
 | `anthropic/claude-opus-5` | Claude | Anthropic | 10 | Not collected <!-- TODO: reason --> |
 | `google/gemini-3.6-flash` | Gemini | Google | 11 | Analyzed |
 | `moonshotai/kimi-k3` | Kimi | Moonshot AI | 12 | Analyzed |
-| `poolside/laguna-s-2.1:free` | Laguna | Poolside | 13 | Collected, excluded (eligibility criterion C2: not general purpose) |
 | `stepfun/step-3.7-flash` | Step | StepFun | 14 | Analyzed |
 | `deepseek/deepseek-v4-flash` | DeepSeek V4 | Baidu | — (selected 2026-09-12) | Analyzed |
-
-The exclusion list used by the analysis is defined in
-[`scripts/analyze_results.py`](scripts/analyze_results.py) (`EXCLUDED_MODELS`).
 
 ## Main results
 
@@ -278,8 +274,8 @@ should be treated as a new replication, not as a re-run of this one.
    ```
 
 4. **Choose the models.** `run_experiment.py` collects **every** model listed
-   in `config/models.yaml`, including those that were not collected or were
-   excluded in this study (see [Models](#models)). Use `--model` to restrict
+   in `config/models.yaml`, including those that were not collected in this
+   study (see [Models](#models)). Use `--model` to restrict
    the run, and make sure each model has an entry in `randomization.json`.
 
 5. **Pilot (optional).** Runs the first model in `config/models.yaml` on three
