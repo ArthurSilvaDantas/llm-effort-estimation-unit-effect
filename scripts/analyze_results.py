@@ -12,8 +12,8 @@ Writes to analysis/outputs/:
   - normality.csv : normality assessment per model
   - hypothesis_tests.csv : paired t-test per model
   - effects.csv : effect size and percentage difference per model
-  - figures/scatter/ : H_im × DC_im comparison (PNG and PDF)
-  - figures/distribution/ : distribution of L_im (PNG and PDF)
+  - figures/scatter/ : H_im × DC_im comparison per model (PNG and PDF)
+  - figures/scatter_by_model.png and .pdf : the ten scatter plots in one figure
   - figures/ratio_by_model.png and .pdf : descriptive comparison of R
 
 Usage:
@@ -442,50 +442,6 @@ def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path, combined_stem: Path)
 # endregion
 
 
-def write_distribution_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
-    """Plot histograms of L_im per model, with zero as the reference."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    # Shared bins from the Freedman-Diaconis rule.
-    values = pairs["L_im"].to_numpy(dtype=float)
-    bin_edges = np.histogram_bin_edges(values, bins="fd")
-    lower = min(float(bin_edges[0]), 0.0)
-    upper = max(float(bin_edges[-1]), 0.0)
-    margin = (upper - lower) * 0.05
-
-    groups = list(pairs.groupby("model_id", sort=True))
-    max_density = max(
-        float(np.histogram(group["L_im"], bins=bin_edges, density=True)[0].max())
-        for _, group in groups
-    )
-
-    for model_id, model_pairs in groups:
-        fig = Figure(figsize=(7, 4.8), layout="constrained")
-        ax = fig.subplots()
-        ax.hist(
-            model_pairs["L_im"], bins=bin_edges, density=True,
-            color="#2864A6", alpha=0.75, edgecolor="white", linewidth=0.8,
-        )
-        ax.axvline(
-            0, color="#555555", linestyle="--", linewidth=1.2,
-            label=r"$L_{im} = 0$ (equal estimates)",
-        )
-
-        # Same scales across all models; L_im is already on the log scale.
-        ax.set_xlim(lower - margin, upper + margin)
-        ax.set_ylim(0, max_density * 1.2)
-        ax.set_xlabel(r"$L_{im} = \ln(H_{im}) - \ln(D_{im}C_{im})$")
-        ax.set_ylabel("Density")
-        ax.set_title(f"{model_id}\n{len(model_pairs)} valid pairs", fontsize=11)
-        ax.set_axisbelow(True)
-        ax.grid(True, axis="y", alpha=0.2)
-        ax.legend(loc="upper right", frameon=False, fontsize=9)
-
-        filename = model_dir_name(model_id)
-        fig.savefig(out_dir / f"{filename}.png", dpi=300)
-        fig.savefig(out_dir / f"{filename}.pdf")
-
-
 RATIO_FIGURE_SIZE = (3.33, 2.9)  # inches; one ACM column (241 pt), printed at 1:1
 RATIO_X_LIMITS = (0.3, 1.05)
 RATIO_X_TICKS = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
@@ -586,8 +542,6 @@ def main() -> None:
 
     write_scatter_plots(pairs, FIGURES_DIR / "scatter", FIGURES_DIR / "scatter_by_model")
     print(f"Scatter plots saved to: {FIGURES_DIR / 'scatter'}")
-    write_distribution_plots(pairs, FIGURES_DIR / "distribution")
-    print(f"Distributions saved to: {FIGURES_DIR / 'distribution'}")
     write_ratio_plot(effects, FIGURES_DIR)
     print(f"R comparison saved to: {FIGURES_DIR / 'ratio_by_model.png'}")
 
