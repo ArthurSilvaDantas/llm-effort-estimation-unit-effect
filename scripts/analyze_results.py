@@ -25,7 +25,13 @@ from pathlib import Path
 import pandas as pd
 from scipy import stats
 import numpy as np
+from contextlib import contextmanager
+
+import matplotlib as mpl
+from matplotlib import ticker
 from matplotlib.figure import Figure
+import seaborn as sns
+import yaml
 
 from export_results_xlsx import iter_results, build_pairs_rows
 from model_paths import model_dir_name
@@ -202,45 +208,238 @@ def build_effect_summary(hypotheses: pd.DataFrame) -> pd.DataFrame:
 # Figures
 # ---------------------------------------------------------------------------
 
-def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
-    """Plot H_im × DC_im on logarithmic scales, per model."""
+# region Scatter plots
+
+SCATTER_STYLE_RC = {
+    "figure.facecolor": "white",
+    "axes.facecolor": "white",
+    "axes.grid": False,
+    "axes.edgecolor": "#555555",
+    "axes.linewidth": 0.65,
+    "axes.labelcolor": "#242424",
+    "xtick.color": "#414141",
+    "ytick.color": "#414141",
+    "xtick.labelcolor": "#414141",
+    "ytick.labelcolor": "#414141",
+    "xtick.major.size": 3,
+    "ytick.major.size": 3,
+    "xtick.major.width": 0.65,
+    "ytick.major.width": 0.65,
+    "xtick.minor.visible": False,
+    "ytick.minor.visible": False,
+}
+SCATTER_FONT_RC = {
+    "font.family": "STIXGeneral",
+    "mathtext.fontset": "stix",
+    "font.size": 10,
+    "axes.labelsize": 10,
+    "xtick.labelsize": 10,
+    "ytick.labelsize": 10,
+}
+SCATTER_PANEL_SIZE = 4.2      # inches, for each individual figure
+SCATTER_GRID_SHAPE = (2, 5)   # rows, columns of the combined figure
+# The combined figure is sized to span both columns of a two-column paper
+# (about 7 in of text width), so its type and marks are scaled for print.
+SCATTER_COMBINED_SIZE = (7.0, 3.2)   # inches
+SCATTER_PANEL_STYLES = {
+    # None keeps the value set by SCATTER_STYLE_RC and SCATTER_FONT_RC.
+    "individual": {
+        "title_size": 13, "title_pad": 9, "count_size": None, "tick_label_size": None,
+        "tick_length": None, "tick_pad": None, "line_width": None, "marker_size": 22,
+        "diagonal_width": 0.9, "diagonal_dashes": (4, 3),
+        "axis_labels": True, "max_ticks": 6, "min_tick_gap": None,
+    },
+    "combined": {
+        "title_size": 7, "title_pad": 3.5, "count_size": 6.5, "tick_label_size": 6.5,
+        "tick_length": 2, "tick_pad": 2, "line_width": 0.5, "marker_size": 5,
+        "diagonal_width": 0.6, "diagonal_dashes": (3, 2),
+        "axis_labels": False, "max_ticks": 5, "min_tick_gap": 0.2,
+        "shared_label_size": 8,
+    },
+}
+SCATTER_LIMIT_PADDING = 1.1   # multiplicative padding around the observed range
+SCATTER_TICK_MANTISSAS = ((1, 2, 4, 6), (1, 2, 5), (1, 3), (1,))
+
+
+@contextmanager
+def scatter_style():
+    """Apply the scatter-plot style only while these figures are built and saved."""
+    with sns.axes_style("ticks", rc=SCATTER_STYLE_RC), mpl.rc_context(SCATTER_FONT_RC):
+        yield
+
+
+def load_model_names() -> dict[str, str]:
+    """Map each model_id to the readable name recorded in config/models.yaml."""
+    config = yaml.safe_load((ROOT / "config" / "models.yaml").read_text(encoding="utf-8"))
+    return {model["id"]: model.get("name") or model["id"] for model in config["models"]}
+
+
+def round_to_half_decade_unit(value: float, direction: str) -> float:
+    """Round outward to a multiple of half the value's leading decade unit."""
+    step = 10 ** np.floor(np.log10(value)) / 2
+    rounded = np.floor(value / step) * step if direction == "down" else np.ceil(value / step) * step
+    return float(rounded)
+
+
+def scatter_axis_config(
+    model_pairs: pd.DataFrame, max_ticks: int, min_tick_gap: float | None = None,
+) -> dict:
+    """Choose one set of limits and ticks, shared by both axes, for a model.
+
+    min_tick_gap is the smallest distance between neighboring ticks, as a share
+    of the axis length on the log scale; small panels use it to keep tick
+    labels from touching.
+    """
+    values = model_pairs[["DC_im", "H_im"]].to_numpy(dtype=float)
+    lower = round_to_half_decade_unit(values.min() / SCATTER_LIMIT_PADDING, "down")
+    upper = round_to_half_decade_unit(values.max() * SCATTER_LIMIT_PADDING, "up")
+
+    ticks: list[float] = []
+    exponents = range(int(np.floor(np.log10(lower))), int(np.ceil(np.log10(upper))) + 1)
+    for mantissas in SCATTER_TICK_MANTISSAS:
+        ticks = [
+            float(m * 10 ** e) for e in exponents for m in mantissas
+            if lower <= m * 10 ** e <= upper
+        ]
+        gaps = np.diff(np.log10(ticks)) / np.log10(upper / lower)
+        spaced = min_tick_gap is None or len(ticks) < 2 or gaps.min() >= min_tick_gap
+        if len(ticks) <= max_ticks and spaced:
+            break
+
+    if values.min() < lower or values.max() > upper:
+        raise ValueError("Scatter limits would cut observed points.")
+    return {"limits": (lower, upper), "ticks": ticks}
+
+
+def draw_scatter_panel(
+    ax,
+    model_pairs: pd.DataFrame,
+    model_name: str,
+    axis_config: dict,
+    panel_style: dict = SCATTER_PANEL_STYLES["individual"],
+) -> None:
+    """Draw one model's H_im versus DC_im scatter plot on the given Axes.
+
+    panel_style only scales type and marks; data, limits and colors are fixed.
+    """
+    lower, upper = axis_config["limits"]
+    ticks = axis_config["ticks"]
+
+    # Each point is one valid pair, plotted at its exact coordinates.
+    ax.plot(
+        [lower, upper], [lower, upper],
+        color="#777777", linewidth=panel_style["diagonal_width"],
+        linestyle=(0, panel_style["diagonal_dashes"]), zorder=1,
+    )
+    ax.scatter(
+        model_pairs["DC_im"].to_numpy(dtype=float),
+        model_pairs["H_im"].to_numpy(dtype=float),
+        marker="o", s=panel_style["marker_size"], color="#203854", alpha=0.83,
+        linewidths=0, zorder=2,
+    )
+
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(lower, upper)
+    ax.set_ylim(lower, upper)
+    ax.set_box_aspect(1)
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_major_locator(ticker.FixedLocator(ticks))
+        axis.set_major_formatter(ticker.FuncFormatter(lambda value, _: f"{value:g}"))
+        axis.set_minor_locator(ticker.NullLocator())
+    if panel_style["tick_length"] is not None:
+        # Rescale the rc-defined ticks and spines for smaller panels.
+        ax.tick_params(
+            which="major", length=panel_style["tick_length"], pad=panel_style["tick_pad"],
+            width=panel_style["line_width"], labelsize=panel_style["tick_label_size"],
+        )
+        for spine in ax.spines.values():
+            spine.set_linewidth(panel_style["line_width"])
+    sns.despine(ax=ax)
+
+    count_font = {}
+    if panel_style["count_size"] is not None:
+        count_font["fontsize"] = panel_style["count_size"]
+    ax.text(
+        0.025, 0.95, f"{len(model_pairs)} valid pairs", transform=ax.transAxes,
+        ha="left", va="top", color="#555555", **count_font,
+    )
+    ax.set_title(
+        model_name, loc="left", fontsize=panel_style["title_size"],
+        fontweight="bold", pad=panel_style["title_pad"],
+    )
+    if panel_style["axis_labels"]:
+        ax.set_xlabel("Workdays converted to work-hours")
+        ax.set_ylabel("Work-hours")
+
+
+def write_scatter_plots(pairs: pd.DataFrame, out_dir: Path, combined_stem: Path) -> dict:
+    """Save one scatter plot per model and a combined two-row figure of all models.
+
+    Both outputs draw each model with draw_scatter_panel on the same data and
+    limits. The combined figure is scaled for the two-column width of a paper:
+    smaller type, fewer ticks and one shared pair of axis labels.
+    Returns the Axes drawn for each model so the two outputs can be compared.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
+    names = load_model_names()
+    models = [(model_id, group) for model_id, group in pairs.groupby("model_id", sort=True)]
+    styles = SCATTER_PANEL_STYLES
+    configs = {
+        kind: {
+            model_id: scatter_axis_config(
+                group, styles[kind]["max_ticks"], styles[kind]["min_tick_gap"],
+            )
+            for model_id, group in models
+        }
+        for kind in styles
+    }
 
-    # Same limits on both axes and across all models.
-    values = pairs[["H_im", "DC_im"]].to_numpy(dtype=float)
-    lower = float(values.min()) / 1.2
-    upper = float(values.max()) * 1.2
+    rows, columns = SCATTER_GRID_SHAPE
+    if len(models) > rows * columns:
+        raise ValueError("More models than panels in the combined scatter figure.")
 
-    for model_id, model_pairs in pairs.groupby("model_id", sort=True):
-        fig = Figure(figsize=(6.4, 6.4), layout="constrained")
-        ax = fig.subplots()
-        ax.scatter(
-            model_pairs["DC_im"], model_pairs["H_im"],
-            s=30, alpha=0.7, color="#2864A6", edgecolors="none",
+    drawn = {}
+    with scatter_style():
+        for model_id, group in models:
+            fig = Figure(figsize=(SCATTER_PANEL_SIZE, SCATTER_PANEL_SIZE), layout="constrained")
+            ax = fig.subplots()
+            draw_scatter_panel(
+                ax, group, names.get(model_id, model_id), configs["individual"][model_id],
+                styles["individual"],
+            )
+            # Figure file names that are portable across operating systems.
+            filename = model_dir_name(model_id)
+            fig.savefig(out_dir / f"{filename}.png", dpi=300)
+            fig.savefig(out_dir / f"{filename}.pdf")
+            drawn[model_id] = {"individual": ax}
+
+        combined = styles["combined"]
+        fig = Figure(figsize=SCATTER_COMBINED_SIZE, layout="constrained")
+        # The right margin leaves room for left-aligned titles wider than their panel.
+        fig.get_layout_engine().set(
+            w_pad=0.02, h_pad=0.03, wspace=0.05, hspace=0.06, rect=(0, 0, 0.985, 1),
         )
-        ax.plot(
-            [lower, upper], [lower, upper],
-            color="#555555", linestyle="--", linewidth=1.2,
-            label="Equal estimates",
+        axes = fig.subplots(rows, columns, squeeze=False).ravel()
+        for ax, (model_id, group) in zip(axes, models):
+            draw_scatter_panel(
+                ax, group, names.get(model_id, model_id), configs["combined"][model_id],
+                combined,
+            )
+            drawn[model_id]["combined"] = ax
+        for ax in axes[len(models):]:
+            ax.set_visible(False)
+        fig.supxlabel(
+            "Workdays converted to work-hours",
+            fontsize=combined["shared_label_size"], color="#242424",
         )
+        fig.supylabel("Work-hours", fontsize=combined["shared_label_size"], color="#242424")
+        fig.savefig(combined_stem.with_suffix(".png"), dpi=300)
+        fig.savefig(combined_stem.with_suffix(".pdf"))
 
-        ax.set_xscale("log")
-        ax.set_yscale("log")
-        ax.set_xlim(lower, upper)
-        ax.set_ylim(lower, upper)
-        ax.set_aspect("equal", adjustable="box")
-        ax.set_xlabel(r"Workdays converted to work-hours ($D_{im}C_{im}$)")
-        ax.set_ylabel(r"Work-hours ($H_{im}$)")
-        ax.set_title(f"{model_id}\n{len(model_pairs)} valid pairs", fontsize=11)
-        ax.set_axisbelow(True)
-        ax.grid(True, which="major", alpha=0.2)
-        ax.legend(loc="upper left", frameon=False)
+    return drawn
 
-        # Figure file names that are portable across operating systems.
-        filename = model_dir_name(model_id)
-        fig.savefig(out_dir / f"{filename}.png", dpi=300)
-        fig.savefig(out_dir / f"{filename}.pdf")
-
+# endregion
 
 
 def write_distribution_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
@@ -364,7 +563,7 @@ def main() -> None:
     effects_path = OUTPUT_DIR / "effects.csv"
     effects.to_csv(effects_path, index=False)
 
-    write_scatter_plots(pairs, FIGURES_DIR / "scatter")
+    write_scatter_plots(pairs, FIGURES_DIR / "scatter", FIGURES_DIR / "scatter_by_model")
     print(f"Scatter plots saved to: {FIGURES_DIR / 'scatter'}")
     write_distribution_plots(pairs, FIGURES_DIR / "distribution")
     print(f"Distributions saved to: {FIGURES_DIR / 'distribution'}")

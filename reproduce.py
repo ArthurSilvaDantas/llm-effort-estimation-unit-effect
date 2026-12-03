@@ -17,7 +17,7 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parent
-REQUIRED_MODULES = ("numpy", "pandas", "scipy", "matplotlib", "jsonschema", "yaml")
+REQUIRED_MODULES = ("numpy", "pandas", "scipy", "matplotlib", "seaborn", "jsonschema", "yaml")
 STAGES = (
     ("Per-model analysis and R confidence intervals", "scripts/analyze_results.py"),
     ("Exploratory diagnostics", "scripts/analyze_diagnostics.py"),
