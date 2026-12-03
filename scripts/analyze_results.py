@@ -39,23 +39,18 @@ FIGURES_DIR = OUTPUT_DIR / "figures"
 ALPHA = 0.05
 R_CONFIDENCE_LEVEL = 0.95
 
-# Laguna foi excluído pelo critério de elegibilidade: propósito geral.
-EXCLUDED_MODELS = {"poolside/laguna-s-2.1:free"}
-
-
 # ---------------------------------------------------------------------------
 # Leitura e seleção dos pares
 # ---------------------------------------------------------------------------
 
 def load_valid_pairs() -> pd.DataFrame:
-    """Retorna os pares válidos dos modelos incluídos na análise."""
+    """Return valid pairs for all models with results."""
     headers, rows = build_pairs_rows(list(iter_results()))
     pairs = pd.DataFrame(rows, columns=headers)
 
-    included = ~pairs["model_id"].isin(EXCLUDED_MODELS)
     valid = pairs["pair_complete"].eq(True)
 
-    return pairs.loc[included & valid].copy()
+    return pairs.loc[valid].copy()
 
 # ---------------------------------------------------------------------------
 # Avaliação da normalidade
