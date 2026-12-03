@@ -20,7 +20,6 @@ but they are run again after the instruments are frozen.
 
 import sys
 import json
-import yaml
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))

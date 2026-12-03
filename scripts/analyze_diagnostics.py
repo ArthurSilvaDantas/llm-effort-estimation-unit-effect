@@ -4,8 +4,7 @@ Describe existing results for main-analysis models (Q01–Q06, E07–E14, E16, A
 Every report uses only the model IDs returned by the main analysis's valid-pair
 loader. Reuse the existing validators and pairing rules without changing the
 experiment or running additional hypothesis tests. Write diagnostic reports to
-analysis/outputs/diagnostics/. See analysis/README_diagnostics.md for definitions,
-denominators, and availability limits.
+analysis/outputs/diagnostics/.
 
 Usage: python scripts/analyze_diagnostics.py
 """
@@ -139,7 +138,7 @@ def load_analysis_model_ids() -> list[str]:
         raise ValueError("The configuration must list unique model IDs.")
 
     # Reuse the selection itself so that quality, conversion, and order reports
-    # cannot include models excluded from the main analysis or absent from it.
+    # cover exactly the models in the main analysis.
     model_ids = sorted(load_valid_pairs()["model_id"].unique())
     if not model_ids:
         raise ValueError("The main analysis has no models with valid pairs.")
@@ -751,7 +750,6 @@ def main():
             "A21": "Failed-attempt logs do not record timestamps.",
             "E13_story_ids": "U1–U8 are local positions; comparisons use exact normalized text only.",
         },
-        "definitions": "analysis/README_diagnostics.md",
     }
     if not reports["order_audit"]:
         manifest["not_computed"]["A20_planned_order"] = "randomization_file_unavailable"
