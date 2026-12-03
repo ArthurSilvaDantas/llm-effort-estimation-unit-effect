@@ -154,7 +154,8 @@ and `effects.csv` match the versioned files and prints the result (`matched`).
 **Expected differences**: the PDF figures change on every run because they
 embed a creation timestamp. Floating-point values may differ in the last
 digits across library versions. The pipeline was verified on Linux with Python 3.12.3,
-numpy 2.5.5, pandas 3.1.2, scipy 1.18.1 and matplotlib 3.11.2.
+numpy 2.5.5, pandas 3.1.2, scipy 1.18.1, matplotlib 3.11.2 and seaborn 0.13.2,
+the versions pinned in `requirements-analysis.txt`.
 
 To export all records to a spreadsheet (one sheet each for runs, activities,
 pairs and a per-model summary):
@@ -190,6 +191,7 @@ experiment/
 scripts/
   openrouter_client.py        OpenRouter HTTP client (provider routing, error classification)
   prompt_builder.py           Builds prompts from the templates
+  model_paths.py              Maps model IDs to result directory names
   extract_specifications.py   Extracts the specifications from the raw batches
   analyze_results.py          Per-model tests, effects, confidence intervals and figures
   analyze_diagnostics.py      Exploratory diagnostics for the analyzed models
@@ -236,9 +238,9 @@ Contains one row per valid pair, for specification *i* and model *m*:
 
 ### Diagnostics
 
-The definitions of every diagnostic table, the word-count method and the list
-of diagnostics that could not be computed are recorded in the `definitions`,
-`word_count` and `not_computed` keys of
+The diagnostics are exploratory and are not part of the pre-registered
+analysis. The word-count method and the diagnostics that could not be computed
+are recorded in the `word_count` and `not_computed` keys of
 [`analysis/outputs/diagnostics/manifest.json`](analysis/outputs/diagnostics/manifest.json).
 
 ## Replicate the data collection
@@ -265,9 +267,14 @@ should be treated as a new replication, not as a re-run of this one.
    python scripts/extract_specifications.py --force  # overwrites them
    ```
 
-3. **Randomization.** Keep the versioned `experiment/randomization.json` to
-   reuse this study's treatment order. `randomize.py` refuses to overwrite an
-   existing file; to generate a new order (seed 42), delete the file first:
+3. **Randomization.** `experiment/randomization.json` is the record of the
+   treatment order used in this study; keep it to reuse that order.
+   `randomize.py` draws the models' sequences one after another, in the order
+   of `config/models.yaml`, so running it again does not recreate the
+   versioned file: the configured models changed after the order was frozen,
+   and the replacement DeepSeek model received its own sequence from a fresh
+   generator with seed 42. `randomize.py` refuses to overwrite an existing
+   file; to generate a new order (seed 42), delete the file first:
 
    ```bash
    python experiment/randomize.py

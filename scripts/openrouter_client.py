@@ -9,7 +9,6 @@ load_dotenv()
 
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 API_KEY  = os.getenv("OPENROUTER_API_KEY")
-TEMPERATURE = float(os.getenv("TEMPERATURE", 0))
 
 
 def load_config() -> dict:
@@ -51,13 +50,15 @@ def call_model(model_id: str, provider: str, messages: list[dict]) -> dict:
         "model": model_id,
         "messages": messages,
         "max_tokens": execution_config["max_tokens"],
-        "temperature": TEMPERATURE,
-        "tool_choice": "none",    # no external tools
+        "temperature": execution_config["temperature"],
         "provider": {
             "order": [provider],
             "allow_fallbacks": execution_config["fallbacks"],
         },
     }
+    if not execution_config["external_tools"]:
+        payload["tool_choice"] = "none"
+
     response = requests.post(
     f"{BASE_URL}/chat/completions",
     headers=headers,
