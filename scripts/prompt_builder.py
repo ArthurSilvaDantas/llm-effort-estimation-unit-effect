@@ -20,7 +20,7 @@ def load_schema(filename: str) -> str:
 
 def build_estimation_prompt(specification_text: str, treatment: str) -> str:
     """
-    treatment: "WH" (work-hours) ou "WD" (workdays)
+    treatment: "WH" (work-hours) or "WD" (workdays)
     """
     effort_unit = EFFORT_UNITS[treatment]
     schema_str  = load_schema("estimation_schema.json")
