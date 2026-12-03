@@ -312,10 +312,6 @@ def draw_scatter_panel(ax, model_pairs: pd.DataFrame, model_name: str, axis_conf
     sns.despine(ax=ax)
 
     ax.text(
-        0.70, 0.74, "Equal estimates", transform=ax.transAxes,
-        rotation=45, ha="center", va="center", fontsize=9, color="#575757",
-    )
-    ax.text(
         0.025, 0.95, f"{len(model_pairs)} valid pairs", transform=ax.transAxes,
         ha="left", va="top", color="#555555",
     )
