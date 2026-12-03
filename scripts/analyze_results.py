@@ -486,50 +486,71 @@ def write_distribution_plots(pairs: pd.DataFrame, out_dir: Path) -> None:
         fig.savefig(out_dir / f"{filename}.pdf")
 
 
+RATIO_FIGURE_SIZE = (3.33, 2.9)  # inches; one ACM column (241 pt), printed at 1:1
+RATIO_X_LIMITS = (0.3, 1.05)
+RATIO_X_TICKS = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
+
+
 def write_ratio_plot(effects: pd.DataFrame, out_dir: Path) -> None:
-    """Plot geometric mean ratios with pointwise two-sided confidence intervals."""
+    """Plot each model's geometric mean ratio R with its two-sided confidence interval.
+
+    Uses the same visual style as the scatter plots. Models are sorted by R, each
+    interval is labeled with the percentage difference it represents, and a dashed
+    line marks R = 1 (no difference).
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
+    names = load_model_names()
 
     # Sorting affects display only; preserve the effect table's original order.
     ordered = effects.sort_values(["R", "model_id"])
+    if ordered["R_ci_lower"].min() <= RATIO_X_LIMITS[0] or ordered["R_ci_upper"].max() >= RATIO_X_LIMITS[1]:
+        raise ValueError("Ratio plot limits would cut a confidence interval.")
     positions = np.arange(len(ordered))
     labels = [
-        f"{row.model_id} (n={row.n_pairs})"
+        f"{names.get(row.model_id, row.model_id)} (n = {row.n_pairs})"
         for row in ordered.itertuples(index=False)
     ]
 
-    fig = Figure(figsize=(11, 6), layout="constrained")
-    ax = fig.subplots()
-    errors = np.vstack([
-        ordered["R"] - ordered["R_ci_lower"],
-        ordered["R_ci_upper"] - ordered["R"],
-    ])
-    ax.errorbar(
-        ordered["R"], positions, xerr=errors, fmt="o", markersize=6,
-        color="#2864A6", ecolor="#2864A6", capsize=3, linewidth=1.2,
-        label=f"{R_CONFIDENCE_LEVEL:.0%} CI", zorder=3,
-    )
-    ax.axvline(
-        1, color="#555555", linestyle="--", linewidth=1.2, label=r"$R_m = 1$",
-    )
+    with scatter_style():
+        fig = Figure(figsize=RATIO_FIGURE_SIZE, layout="constrained")
+        ax = fig.subplots()
 
-    for position, row in zip(positions, ordered.itertuples(index=False)):
-        ax.annotate(
-            f"{row.R:.3f}", (row.R_ci_upper, position), xytext=(7, 0),
-            textcoords="offset points", va="center", fontsize=9,
+        ax.axvline(1, color="#777777", linewidth=0.8, linestyle=(0, (4, 3)), zorder=1)
+        ax.hlines(
+            positions, ordered["R_ci_lower"], ordered["R_ci_upper"],
+            color="#203854", linewidth=1.0, alpha=0.83, zorder=2,
+        )
+        ax.scatter(
+            ordered["R"], positions, marker="o", s=16, color="#203854",
+            linewidths=0, zorder=3,
         )
 
-    ax.set_yticks(positions, labels=labels, fontsize=9)
-    ax.invert_yaxis()
-    ax.set_xlim(0, max(1.0, float(ordered["R_ci_upper"].max())) * 1.15)
-    ax.set_xlabel(r"$R_m = \exp(\bar{L}_m)$")
-    ax.set_title("Geometric mean ratio by model", fontsize=12)
-    ax.set_axisbelow(True)
-    ax.grid(True, axis="x", alpha=0.2)
-    ax.legend(loc="upper right", frameon=False)
+        # Readers see the percentage directly, to the left of each interval.
+        for position, row in zip(positions, ordered.itertuples(index=False)):
+            sign = "\u2212" if row.R < 1 else "+"
+            ax.annotate(
+                f"{sign}{row.percent_difference:.0f}%", (row.R_ci_lower, position),
+                xytext=(-4, 0), textcoords="offset points",
+                ha="right", va="center", fontsize=6.5, color="#555555",
+            )
 
-    fig.savefig(out_dir / "ratio_by_model.png", dpi=300)
-    fig.savefig(out_dir / "ratio_by_model.pdf")
+        ax.set_yticks(positions, labels=labels)
+        ax.invert_yaxis()
+        ax.set_ylim(len(ordered) - 0.4, -0.6)
+        ax.set_xlim(*RATIO_X_LIMITS)
+        ax.xaxis.set_major_locator(ticker.FixedLocator(RATIO_X_TICKS))
+        ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda value, _: f"{value:.1f}"))
+        ax.tick_params(axis="both", which="major", labelsize=7, width=0.5, pad=2)
+        ax.tick_params(axis="x", length=2)
+        ax.tick_params(axis="y", length=0)
+        for spine in ax.spines.values():
+            spine.set_linewidth(0.5)
+        sns.despine(ax=ax)
+        # The caption explains the ratio's terms, the reference line and the intervals.
+        ax.set_xlabel("Geometric mean ratio ($R$)", fontsize=7.5)
+
+        fig.savefig(out_dir / "ratio_by_model.png", dpi=300)
+        fig.savefig(out_dir / "ratio_by_model.pdf")
 
 # ---------------------------------------------------------------------------
 # CSV writing
