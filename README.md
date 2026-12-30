@@ -23,6 +23,7 @@ validation criteria and analysis plan) is available at
 - [Reproduce the analysis](#reproduce-the-analysis)
 - [Repository layout](#repository-layout)
 - [Data dictionary](#data-dictionary)
+- [Sample summaries and validity checks](#sample-summaries-and-validity-checks)
 - [Replicate the data collection](#replicate-the-data-collection)
 - [Data validation](#data-validation)
 - [Third-party data](#third-party-data)
@@ -146,10 +147,18 @@ if either fails:
 | Stage | Script | Outputs |
 |---|---|---|
 | Per-model analysis | `scripts/analyze_results.py` | `analysis/outputs/`: valid pairs, normality, hypothesis tests, effects (with 95% CIs for *R*), and figures |
-| Exploratory diagnostics | `scripts/analyze_diagnostics.py` | `analysis/outputs/diagnostics/`: 16 CSVs and `manifest.json` |
+| Sample summaries and validity checks | `scripts/analyze_diagnostics.py` | [Four CSVs and one JSON file](analysis/outputs/diagnostics/) |
 
-The diagnostics stage ends by checking that the regenerated `valid_pairs.csv`
-and `effects.csv` match the versioned files and prints the result (`matched`).
+To check the five published reports without rewriting any analysis outputs,
+run the following command in the analysis environment before regenerating files.
+
+```bash
+python scripts/analyze_diagnostics.py --check
+```
+
+To regenerate only those reports, omit `--check`. Both modes use the saved
+responses, the primary CSVs, the original randomization, the recovery
+archives and the pilot JSON. See [the report descriptions](#sample-summaries-and-validity-checks).
 
 **Expected differences**: the PDF figures change on every run because they
 embed a creation timestamp. Floating-point values may differ in the last
@@ -179,7 +188,7 @@ prompts/
   conversion_schema.json      JSON schema for conversion responses
 pilot/
   run_pilot.py                Pilot study runner
-  results/                    Pilot outputs (not used in the analysis)
+  results/                    Pilot outputs (used only for the supplementary comparison)
 experiment/
   randomize.py                Generates the treatment order per model (seed 42)
   randomization.json          The frozen treatment order used in the study
@@ -194,7 +203,7 @@ scripts/
   model_paths.py              Maps model IDs to result directory names
   extract_specifications.py   Extracts the specifications from the raw batches
   analyze_results.py          Per-model tests, effects, confidence intervals and figures
-  analyze_diagnostics.py      Exploratory diagnostics for the analyzed models
+  analyze_diagnostics.py      Sample summaries and supplementary validity checks
   export_results_xlsx.py      Exports all records to a spreadsheet
 analysis/outputs/             Generated tables, figures and diagnostics
 ```
@@ -236,12 +245,40 @@ Contains one row per valid pair, for specification *i* and model *m*:
 | *L*<sub>im</sub> | `L_im` | ln(*H*<sub>im</sub>) − ln(*D*<sub>im</sub>*C*<sub>im</sub>); negative means lower in work-hours |
 | — | `wh_valid`, `wd_valid`, `pair_complete` | Validation flags for each run and for the pair |
 
-### Diagnostics
+### Sample summaries and validity checks
 
-The diagnostics are exploratory and are not part of the pre-registered
-analysis. The word-count method and the diagnostics that could not be computed
-are recorded in the `word_count` and `not_computed` keys of
-[`analysis/outputs/diagnostics/manifest.json`](analysis/outputs/diagnostics/manifest.json).
+These supplementary checks took place after data collection. They do not
+change the main sample or the primary tests. The script reuses the original
+validation rules and checks the saved pair values, model counts, ratios and
+test results before producing the reports. Verification returns a nonzero
+exit code for missing, altered or unexpected diagnostic CSV or JSON files.
+
+| Report | Evidence in the paper |
+| --- | --- |
+| [sample.json](analysis/outputs/diagnostics/sample.json) | Mean estimates in the original units and workday lengths for retained pairs. Exclusions by project, condition and reason. Story texts shared across specifications. |
+| [by_model.csv](analysis/outputs/diagnostics/by_model.csv) | Counts of lower, equal and higher estimates in work-hours. Sensitivity to exclusions and response order, Hyperledger Fabric results, Bonferroni and Wilcoxon. |
+| [order_exceptions.csv](analysis/outputs/diagnostics/order_exceptions.csv) | Pairs whose saved estimation timestamps disagree with the planned order or cannot establish an order. The follow-up and failed attempts are excluded. |
+| [parsing_recovery.csv](analysis/outputs/diagnostics/parsing_recovery.csv) | Which MiniMax M3 replies changed, which reported a total without individual activity estimates, and which samples included each pair. |
+| [pilot_comparison.csv](analysis/outputs/diagnostics/pilot_comparison.csv) | Estimates from the pilot JSON and the main study for the same model, specification and unit. |
+
+**Exclusions.** Each reason counts distinct pairs. A pair can have multiple
+reasons. A missing activity estimate can also cause a schema failure.
+`conversion_only` counts pairs excluded solely because of the follow-up.
+
+**Sensitivity.** Each comparison starts independently from the primary sample.
+The sum rule adds pairs with complete, positive activity estimates in both
+units. The total rule adds pairs with positive reported totals even when
+activity estimates are missing. Both require matching identifiers, finite
+effort values and a reported workday length in (0, 24] hours. The aligned
+sample retains only primary pairs with timestamps in the planned order.
+`change_total_pp` is the change in the estimated reduction in percentage
+points, positive for a larger reduction. `abs_change_order_pp` reports the
+absolute change. The timestamps cannot recover the order of failed attempts.
+
+**Statistical checks.** We applied Bonferroni to the ten primary one-sided
+paired *t*-tests. Where Shapiro–Wilk rejected normality, we also ran a
+one-sided asymptotic Wilcoxon signed-rank test on the log ratios. Blank
+signed-rank fields indicate that this additional test did not apply.
 
 ## Replicate the data collection
 
@@ -307,10 +344,13 @@ completes, and re-running the command continues from where it stopped.
 dropped connection, HTTP 429 or 5xx, or a provider error without generated
 content) gets one additional attempt, which is logged. A request blocked by
 insufficient OpenRouter balance is made again after funds are added, since no
-response was received. **A response that was received is never collected
-again**, even if it is later classified as invalid. For example, a response
-with malformed JSON is recorded as a parsing failure and excluded by the
-validation criteria.
+response was received. The current runner does not repeat requests after
+receiving a response, even if the JSON fails to parse.
+
+During collection, a temporary exception allowed a retry for seven MiniMax
+M3 parsing failures. Two saved replies changed. Only the supplementary
+reported-total analysis included those pairs. See the
+[recovery comparison](analysis/outputs/diagnostics/parsing_recovery.csv).
 
 ## Data validation
 
@@ -325,10 +365,9 @@ Each run is validated automatically against the following criteria:
 5. The response matches the expected specification and treatment.
 
 A pair is valid only when both treatment runs and the conversion-factor
-response are valid. Invalid pairs are excluded from the analysis. Counts of
-invalid runs by model, treatment and reason are in
-`analysis/outputs/diagnostics/invalid_reasons.csv` and
-`analysis/outputs/diagnostics/quality_by_model.csv`.
+response are valid. We exclude invalid pairs from the primary analysis.
+The [sample summaries and validity checks](#sample-summaries-and-validity-checks)
+describe the exclusions and how they affect the results.
 
 ## Third-party data
 

@@ -4,8 +4,8 @@ Run this entry point with the analysis environment's Python interpreter:
     python reproduce.py
 
 The pipeline runs per-model analysis (including R confidence intervals) and
-exploratory diagnostics in that order. Each stage uses its existing
-script and validators. A failed stage stops the pipeline with a nonzero exit code.
+the reported sample summaries and validity checks in that order.
+Both stages reuse the primary validators. A failed stage stops the pipeline with a nonzero exit code.
 Existing analysis CSVs and figures are regenerated. Collection is a separate
 workflow in experiment/run_experiment.py and is not part of this pipeline.
 """
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent
 REQUIRED_MODULES = ("numpy", "pandas", "scipy", "matplotlib", "seaborn", "jsonschema", "yaml")
 STAGES = (
     ("Per-model analysis and R confidence intervals", "scripts/analyze_results.py"),
-    ("Exploratory diagnostics", "scripts/analyze_diagnostics.py"),
+    ("Sample summaries and validity checks", "scripts/analyze_diagnostics.py"),
 )
 
 
